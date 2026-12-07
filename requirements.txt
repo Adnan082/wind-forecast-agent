@@ -1,0 +1,12 @@
+# Pinned to the versions installed and tested on 2026-12-07 (Python 3.12).
+numpy==2.5.5
+pandas==3.1.2
+pyarrow==26.0.1
+lightgbm==4.7.0
+PyYAML==6.0.4
+requests==2.34.2
+matplotlib==3.11.2
+anthropic==2.17.0
+# dev
+pytest==9.2.0
+ruff==0.17.6

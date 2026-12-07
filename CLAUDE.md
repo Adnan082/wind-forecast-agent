@@ -1,0 +1,373 @@
+# CLAUDE.md — wind-forecast-agent
+
+> Working specification for this repository. Read this file in full at the start of every session.
+> It is the single source of truth for the problem, scope, rules, measurement protocol and decisions.
+> When a decision changes, update this file and the Decision Log (§14) in the same change.
+> Anything marked *verify* is an expectation, not a fact, until §12 records the evidence.
+
+**Spec version 2.1 (2026-12-07).** Changes from v1 are recorded as ADR-005 to ADR-012 in §14. The owner
+confirmed all of them on 2026-12-07 (ADR-012 as a stretch goal only).
+v2.1 adds a stretch goal: a recursive bias-correction layer on top of LightGBM (§6, ADR-012).
+
+---
+
+## 1. The problem
+
+**In one sentence:** build a genuinely day-ahead forecast of Great Britain's wind power generation, using only weather forecasts that existed at decision time, and judge it against the system operator's own forecast. Also build an LLM agent that cleans the raw data, judged against faults whose answers are known *and* against the anomalies already present in real data.
+
+**Why it matters.** Power prices in GB move with tomorrow's wind output, so a trading desk needs a wind forecast it can trust. The bar is not "better than yesterday's value". The bar is the forecast the whole market already sees: NESO's day-ahead wind forecast. The data is messy (missing half-hours, clock-change days, stuck meters, impossible values, curtailment), and LLMs are increasingly used to speed up cleaning. Both the forecast and the agent are only useful if they are **measured honestly**.
+
+**What "done" looks like:**
+1. A rolling monthly back-test with skill vs persistence **and vs NESO's day-ahead forecast**, per month, with 95% day-level bootstrap intervals.
+2. An agent scorecard over 3 runs: injected faults found, missed and wrong-fixed; **false alarms on a clean month**; and results on **2 held-out faults**. Shown next to a rule-based checker, which is disclosed as answer-key-informed.
+3. A README whose every number comes from a generated file in `results/`.
+4. A repo anyone can clone and reproduce with `make` commands.
+
+**Owner:** Adnan Haider Cheema (MSc Applied Data Science, BSc Physics).
+**Purpose:** portfolio project for a Junior Data Scientist application at an energy trading firm.
+**Time budget:** 2 working days. Scope is fixed to fit; anything not in §4 is out of scope. §10 has the cut order.
+
+**Audience for the README:** traders, quants and data scientists. They care about leakage, back-test honesty, the strength of the benchmark, error by regime, and what an LLM gets wrong. Write for them.
+
+---
+
+## 2. Research questions
+
+Each ends with **supported / partly supported / not supported / not measured**, plus the evidence. Null results are results.
+
+1. **RQ1 — Skill.** Using only weather forecasts issued before the decision time, does LightGBM beat (a) persistence and (b) NESO's published day-ahead wind forecast for GB wind generation, and by how much?
+2. **RQ2 — Where it fails.** How does error vary by month, by forecast wind-speed bucket and by hour of day? Is the error at high wind consistent with curtailment?
+3. **RQ3 — Agent reliability.** Over 3 runs: how many of 10 core and 2 held-out injected faults does the agent find or miss? How many anomalies does it raise on a clean month? How many proposed fixes would damage correct data?
+4. **RQ4 — Does agent cleaning change the forecast?** Run the agent and the rule checker on the full real dataset (no injected faults), apply each one's approved fixes, and back-test both. *(Cut first if behind.)*
+
+---
+
+## 3. Hard rules (non-negotiable)
+
+1. **No leakage.** The forecast for day D (00:00–23:00 UTC) is made at **12:00 UTC on D−1**. Every input must have been available by then:
+   - **Generation-derived** features: lags ≥ 36 hours relative to the target hour (use 48 h and 7 days), and the source data must have been *published* by 12:00 on D−1 (*verify* publication delay, record in §12).
+   - **Weather** features (`wx_` prefix): taken from a single forecast model run initialised **at or before 00:00 UTC on D−1** (the 00z run, published well before noon). Lead times are therefore 24–47 h. Record the run time for every row in a `wx_run_time` column.
+   - **NESO benchmark**: the latest NESO day-ahead forecast whose publication timestamp is **≤ 12:00 UTC on D−1**.
+   - **Capacity**: the installed-capacity value known on D−1, never a later revision.
+   - **Correction layer (stretch, §6)**: the bias used to correct the forecast for day D may only be updated with errors from days whose actual values were published by 12:00 UTC on D−1 (in practice, up to D−2).
+   `tests/test_no_leakage.py` must fail if any feature, benchmark value or correction-layer update has an availability time after 12:00 UTC on D−1.
+2. **Declared fallback, never mixed silently.** If forecast weather cannot be obtained (§4), the back-test may fall back to **observed** weather. Those results carry the label `observed weather — upper bound`, and are never presented as a day-ahead result or compared with NESO without that label.
+3. **Never tune on the back-test months.** Hyperparameters are chosen once, on the fixed validation period (§12).
+4. **Report per month, never only an average.** Overall skill gets a 95% bootstrap interval that **resamples days, not hours**.
+5. **The agent never edits data directly.** It calls the tools in §7. Fixes are applied by deterministic code, only from the allowed list. Every message and tool call is logged.
+6. **Every reported number comes from a generated file.** README tables and figures are built from `results/` and `figures/` only. Never type, estimate or recall a result. If a file is missing, run the make target or say it is missing.
+7. **Report failures.** Anything that doesn't work goes in the README's "What didn't work" and the Progress Log. Never delete a failed run to tidy the story.
+8. **Disclose benchmark design.** The rule checker is written by someone who knows the injected faults. Say so wherever its score is shown.
+9. **Secrets stay out of git.** The API key is read from the environment (`ANTHROPIC_API_KEY`). `.env`, raw downloads and large data files are git-ignored.
+
+---
+
+## 4. Scope
+
+### In scope (must ship)
+- **Target:** GB wind generation from the NESO Data Portal "Historic generation mix" dataset, resampled to hourly UTC. The model predicts **capacity factor** (generation ÷ installed capacity known on D−1); results are converted back to MW for all reported errors. *Verify* on day 1: columns, units, and whether "wind" includes embedded (distribution-connected) wind.
+- **Installed capacity:** a dated series of GB wind capacity (source in §12). If none can be built by the Day 1 data gate, predict MW directly, add a time-trend feature, and log the fallback.
+- **Weather (primary):** Open-Meteo **Single Runs API**, ECMWF IFS HRES, 00z run of D−1, hourly wind speed at 100 m and 10 m and wind direction, for 6–10 fixed points near major GB wind areas (onshore Scotland, North Sea offshore). Coordinates in `configs/points.yaml`. *Verify* the archive start (expected March 2024), variable names and request budget on day 1. Cache every response in `data/raw/`.
+- **Weather (comparison / fallback):** Open-Meteo historical archive (observed / reanalysis) for the same points, labelled as the upper bound.
+- **Period:** from the first month with forecast weather available (expected March 2024) to the last full month (*verify*).
+- **Models:**
+  - persistence: same hour, 2 days earlier (the latest same-hour value known at noon on D−1);
+  - seasonal: mean capacity factor by hour and month from the training window;
+  - **NESO day-ahead forecast** (benchmark only, not a model we train), aligned like-for-like with the target (see §6);
+  - LightGBM.
+- **Back-test:** rolling monthly, expanding training window.
+- **Agent:** tool-calling loop with the Anthropic API; seven tools (§7); max 25 steps; fixed temperature; 3 evaluation runs.
+- **Fault benchmark:** 10 core faults + 2 held-out faults (§8), a clean-month false-alarm run, and a rule-based checker for comparison.
+
+### Stretch (only if both days' gates pass early)
+- **Recursive bias-correction layer** on top of LightGBM (§6, ADR-012). First stretch item to build.
+- Capacity-weighted average of weather points, instead of a plain mean.
+- LangChain version of the same agent, for comparison.
+- Price-impact estimate from forecast errors.
+
+### Out of scope
+- Curtailment modelling (named as a confounder; analysed only through RQ2).
+- Demand or price models, trading P&L.
+- Deep learning forecasters.
+- Letting the agent run arbitrary code.
+- Paid data sources.
+- Online models that update weights on every example (for example step-by-step neural networks); the stretch correction layer is the only online component.
+- A live daily pipeline (scheduled downloads, daily agent runs, forecasts sent to users). Described in the README as future work only (§11).
+
+---
+
+## 5. Repository layout
+
+```
+wind-forecast-agent/
+├── CLAUDE.md                 # this file
+├── README.md                 # headline result and figure first
+├── PREDICTIONS.md            # committed BEFORE the full back-test and agent eval
+├── requirements.txt          # pinned versions
+├── Makefile                  # data / features / backtest / agent-eval / figures / test / lint
+├── configs/
+│   ├── points.yaml           # weather coordinates (name, lat, lon)
+│   ├── backtest.yaml         # periods, validation window, rated speed, model params, seed, weather mode
+│   └── agent.yaml            # model ID, temperature, max steps, runs, allowed fix methods
+├── src/windfc/
+│   ├── data.py               # download + cache NESO, capacity, Open-Meteo; align to hourly UTC
+│   ├── availability.py       # availability time for every input; used by features and leakage test
+│   ├── features.py           # legal-lag features only
+│   ├── baselines.py          # persistence, seasonal, NESO day-ahead alignment
+│   ├── model.py              # LightGBM train / predict (capacity factor)
+│   ├── correction.py         # stretch: recursive bias correction using only published errors
+│   ├── backtest.py           # rolling monthly back-test, metrics, day-level bootstrap
+│   ├── agent/
+│   │   ├── tools.py          # the seven tools (§7), plain Python, no LLM
+│   │   ├── loop.py           # tool-calling loop, step limit, logging
+│   │   ├── faults.py         # inject 10 core + 2 held-out faults with a manifest of truth
+│   │   ├── rules.py          # rule-based checker baseline
+│   │   └── score.py          # compare findings to the manifest and the clean-month review
+│   └── plots.py              # all figures, from results/ only
+├── data/                     # git-ignored: raw/ (cached API responses) and interim/
+├── results/
+│   ├── backtest/             # per-month metrics CSV, predictions Parquet (git-ignored if large)
+│   ├── agent/                # logs, fault_manifest.json, clean_month_review.csv, scores.csv, reports/
+│   └── env.json              # package versions, Python, OS, date, model IDs
+├── figures/
+└── tests/
+    ├── test_no_leakage.py    # every input's availability time ≤ 12:00 UTC on D−1
+    ├── test_metrics.py
+    ├── test_tools.py
+    ├── test_faults.py
+    └── test_alignment.py     # clock-change days, UTC alignment, no duplicate hours
+```
+
+---
+
+## 6. Forecast protocol
+
+**Features** (all available at 12:00 UTC on D−1, per §3.1):
+- forecast wind speed at 100 m per point; its cube, with speed capped at a fixed **rated speed** (where turbines reach full output, about 12–13 m/s; value in `backtest.yaml`), because output stops rising above it;
+- mean forecast 100 m wind speed across points;
+- wind direction as sine and cosine;
+- forecast lead time in hours (24–47);
+- hour of day, day of week, month;
+- capacity factor lagged 48 h and 7 days.
+
+**NESO benchmark alignment.** NESO's national day-ahead forecast is half-hourly in MW. Average it to hourly UTC. If NESO's forecast covers only transmission-connected wind but our target includes embedded wind (*verify*), either compare against the matching NESO measure or rescale with a documented factor. Write the choice into §12 and ADR-007 before any comparison is reported.
+
+**Back-test:**
+```
+training period: first available month → start of validation
+validation period: fixed, before the first back-test month (tune here only)
+for each month M in the back-test period:
+    train on all data before M
+    predict every hour of M with legal inputs
+    record per-hour errors for LightGBM, persistence, seasonal and NESO
+```
+
+**Metrics (all in MW after converting back from capacity factor):**
+- MAE (MW); MAE ÷ mean generation;
+- **skill vs persistence = 1 − MAE_model ÷ MAE_persistence**;
+- **skill vs NESO = 1 − MAE_model ÷ MAE_NESO** (negative means NESO is better; report it either way).
+
+**Breakdowns:** by month; by forecast wind-speed bucket (quantiles of mean 100 m forecast speed); by hour of day. In the top wind-speed bucket, also report the mean signed error, because curtailment shows up as consistent over-forecasting.
+
+**Interval:** 2,000 bootstrap resamples of **days**, fixed seed, for both skill scores.
+
+**Weather-mode comparison:** if both weather sources were downloaded, run the back-test once with forecast weather (primary) and once with observed weather (upper bound). The difference is the cost of weather-forecast error. Report it as its own line, never in place of the primary result.
+
+**Reproducibility:** seed everything (`numpy`, LightGBM `seed` and `deterministic=True`); record versions and model IDs in `results/env.json`.
+
+### Stretch: recursive bias-correction layer (ADR-012)
+
+**Idea.** LightGBM is retrained monthly, so it reacts slowly to drift (new wind farms, a new curtailment pattern, a seasonal bias). A small layer on top learns from the most recent *published* forecast errors and adjusts the next forecast. It **updates** a running bias; it never resets or retrains LightGBM.
+
+**Rule.** For day D, only errors from days whose actuals were published by 12:00 UTC on D−1 may be used (normally up to D−2). The update runs once per day, in time order, inside the back-test loop.
+
+**Method.** Exponentially weighted bias, in capacity-factor units:
+```
+bias_0 = 0
+for each day D in time order:
+    corrected_cf(D) = clip(lgbm_cf(D) − bias, 0, 1)
+    if the actuals for D−2 are published by 12:00 UTC on D−1:
+        err = mean over hours of (lgbm_cf(D−2) − actual_cf(D−2))
+        bias = (1 − alpha) × bias + alpha × err
+```
+- `alpha` (how fast it adapts, between 0 and 1) is chosen **on the validation period only** from a small grid (for example 0.02, 0.05, 0.1, 0.2) and then frozen in `backtest.yaml`.
+- The bias carries across month boundaries; it is not reset when LightGBM is retrained.
+- An optional per-hour-of-day bias (24 values) may be tested only if the single bias helps, and only with the same validation-only rule.
+
+**Evaluation.** Report as an extra forecast, `lgbm_corrected`, next to `lgbm`, in every per-month table, with skill vs persistence and vs NESO and day-level bootstrap intervals. If it does not improve on `lgbm`, report that; it is still a result.
+
+**Not in scope:** Kalman filters, recursive least squares on feature weights, or any model that updates on every hour. Mention them in the README as possible next steps only.
+
+---
+
+## 7. Agent design
+
+**Principle: the agent proposes, code decides.**
+
+| Tool | Behaviour | Returns |
+|------|-----------|---------|
+| `profile(column)` | min, max, mean, % missing, count | JSON |
+| `find_gaps()` | missing or duplicated hourly timestamps, irregular clock-change days | list of ranges |
+| `check_range(column, low, high)` | rows outside a physical range | row indices + values (truncated) |
+| `find_flatlines(column, min_hours)` | runs of identical values ≥ `min_hours` | list of ranges |
+| `check_relationship(target, feature)` | daily correlation between generation and mean 100 m wind speed, plus the best-matching hourly lag per day; flags days where the usual relationship breaks | list of flagged days with the statistic |
+| `propose_fix(issue_id, method)` | records a proposed fix; `method` ∈ {`drop`, `interpolate_linear` (gaps ≤ 3 h only), `flag_only`} | proposal id or a rejection reason |
+| `write_report(markdown)` | saves the agent's EDA summary; ends the run | file path |
+
+**Loop:**
+- Send summaries, never the raw table, to the model (cost and context control).
+- Fixed model ID and temperature from `agent.yaml`; both recorded in `env.json`.
+- Stop at `write_report`, at 25 steps, or after the same tool call is repeated 3 times.
+- Log every request, response, tool call, tool result and token usage to `results/agent/agent_log_run{n}.jsonl`.
+- Tools return errors as data (for example "column not found"), never raise into the loop.
+- CI uses a mocked client; no API calls in CI.
+
+---
+
+## 8. Agent evaluation protocol
+
+**Pipeline order (important):** raw download → align to hourly UTC **without any cleaning** → clean-month review → inject faults → agent / rule checker → apply approved fixes → features. Faults are injected into the uncleaned aligned table, so cleaning steps can't silently remove them first.
+
+1. **Choose the evaluation month** before looking at agent output, and record it in §12.
+2. **Clean-month run (false-alarm baseline).** Run the agent once and the rule checker once on the chosen month *before* injection. The owner reviews every flag and labels it in `results/agent/clean_month_review.csv` as **real anomaly** (for example curtailment, an outage, a real calm spell) or **false alarm**. Real anomalies are added to the manifest as `natural`, so later findings that match them are not scored as invented.
+3. **Inject faults.** `faults.py` writes the manifest of truth (`results/agent/fault_manifest.json`).
+   **Core faults (10):**
+   1. 6-hour gap
+   2. duplicated day
+   3. 12-hour flatline
+   4. spike to 3× installed capacity
+   5. negative values (3 hours)
+   6. one-hour timestamp shift for a day
+   7. one day in kW instead of MW (×1000)
+   8. wind speed set to 0 at one point for a day while generation is high
+   9. a missing weather point for 6 hours
+   10. a sudden step change in level for 2 days (stuck offset)
+
+   **Held-out faults (2)**, written *after* `rules.py` is frozen and not targeted by any rule:
+   11. a 2-day block of generation copied from another week (values plausible, weather mismatched)
+   12. generation halved for 6 hours (plausible values, broken wind relationship)
+4. **Run the agent 3 times.** `score.py` labels each finding: **found**, **missed**, **natural** (matches a reviewed real anomaly), **invented** (matches nothing), **wrong fix** (a fix that would damage correct data). Core and held-out faults are scored separately.
+5. **Run `rules.py`** on the same data and score it the same way. Label it "answer-key-informed" in every table.
+6. **Report spread, not just totals.** For each fault, show how many of the 3 runs found it.
+7. **Read the agent's reasoning on its two worst mistakes** and quote them in the README.
+
+**Fairness test.** The manifest records which tool could reveal each fault. `test_faults.py` must show every fault (core and held-out) is detectable by **at least one tool**, and that `rules.py` finds all 10 core faults. The rule checker is not required to find the held-out faults; that is what they measure.
+
+---
+
+## 9. Engineering conventions
+
+- Python 3.11 or 3.12, type hints, `ruff` (lint and format), `pytest`.
+- Small, pure functions; no logic in notebooks.
+- GitHub Actions: lint and tests on every push. No network or API calls in CI: mock the API and use tiny fixtures.
+- Every download is cached; `make data` never re-downloads what is already cached.
+- Every figure comes from `make figures`; no hand-edited figures.
+- Figures: axes labelled with units (MW, m/s), colour-blind-safe palette, period and weather mode in the title.
+- Plain-English writing: explain any trading or statistics term once, briefly.
+
+**Required tests:** no leakage (availability times for features, NESO benchmark and capacity); known-answer MAE and both skill scores; each tool on hand-made data; each fault detectable by at least one tool; rule checker finds all core faults; UTC alignment on one spring and one autumn clock-change day.
+
+**If the correction layer is built:** a known-answer test (a constant bias of +0.05 in the input is learned and removed); a leakage test that fails if the update for day D uses actuals from D−1 or D; a test that `alpha = 0` gives exactly the uncorrected LightGBM forecast.
+
+---
+
+## 10. Two-day plan and gates
+
+| When | Work | Gate (must be true to move on) |
+|------|------|--------------------------------|
+| Day 1, 0:00–0:30 | Skeleton, requirements, Makefile, CI | `make test` runs |
+| Day 1, 0:30–2:30 | Download + cache NESO generation, NESO day-ahead forecast, capacity, Open-Meteo single runs (and archive); align to hourly UTC | Aligned Parquet; alignment test passes; §12 data facts filled in; weather mode decided |
+| Day 1, 2:30–3:00 | Quick EDA; write and commit `PREDICTIONS.md` (including skill vs NESO) | Predictions commit exists before any back-test result |
+| Day 1, 3:00–4:00 | `availability.py`, features, leakage test | Leakage test passes, and fails on a deliberately bad lag and on a too-late weather run |
+| Day 1, 4:00–6:00 | Baselines (incl. NESO), LightGBM, rolling back-test | Per-month metrics CSV with all four forecasts |
+| Day 1, 6:00–8:00 | Bootstrap intervals, breakdowns, first figures | RQ1 and RQ2 answerable from files |
+| Day 2, 0:00–1:45 | Agent tools + tests | All tool tests pass |
+| Day 2, 1:45–3:00 | Tool-calling loop + logging | One full agent run writes a report and a log |
+| Day 2, 3:00–3:45 | Clean-month run + owner review | `clean_month_review.csv` written |
+| Day 2, 3:45–4:30 | Rule checker (frozen), then fault injector + manifest | Every fault detectable by ≥ 1 tool; rules find all 10 core |
+| Day 2, 4:30–5:30 | 3 agent runs, scoring, read worst mistakes | `scores.csv` written |
+| Day 2, 5:30–6:00 | RQ4 (optional) | Comparison table, or marked *not measured* |
+| Day 2, 6:00–8:00 | README, fresh-clone check | Every README number traces to a file; clone → `make test` passes |
+
+**Stretch timing:** start the correction layer only if the Day 1 gate "RQ1 and RQ2 answerable from files" passes with at least 1 hour spare, or after the Day 2 README gate. Budget: 1 hour including tests. If it isn't finished, mark it *not measured* and keep any partial code out of the reported results.
+
+**If behind, cut in this order:** RQ4 → observed-weather comparison run → held-out faults → seasonal baseline → hour-of-day breakdown → bootstrap interval.
+**Fallbacks (use, log, keep going):** forecast weather unavailable → observed weather with the upper-bound label; no capacity series → predict MW with a trend feature; NESO alignment unresolved → report NESO as "not like-for-like" with the reason.
+**Never cut:** leakage test, persistence baseline, NESO benchmark (or its documented absence), per-month reporting, agent evaluation against known faults, clean-month false-alarm run.
+
+---
+
+## 11. README structure
+
+1. One-sentence headline with the key numbers (skill vs NESO and vs persistence, with intervals; agent found/missed/false alarms).
+2. Headline figure (monthly skill vs NESO and vs persistence).
+3. Back-test table (per month, all four forecasts, plus `lgbm_corrected` if the stretch was built).
+4. Agent scorecard (core, held-out, clean-month false alarms, spread over runs) + two quoted worst mistakes.
+5. RQ verdicts.
+6. What didn't work (at least two real items).
+7. What this doesn't show: GB only; curtailment not modelled; single weather model (ECMWF); no price or P&L; one agent model; the rule checker is answer-key-informed; observed-weather results (if any) are an upper bound.
+8. From back-test to daily operation (future work, not built): every morning, fetch the newest data from the NESO and Open-Meteo APIs; run rule checks, with the agent inspecting only what they flag; apply only safe fixes, with a human approving any `drop`; update the correction layer; forecast before 12:00 UTC; fall back to rules-only cleaning if the Claude API is unavailable.
+9. Reproduce in five commands.
+10. Data credits and licences (NESO, Open-Meteo, capacity source).
+
+---
+
+## 12. Pinned facts (fill in as discovered; never guess)
+
+- NESO generation dataset name, URL, columns, units, time zone, embedded wind included? `TBD`
+- NESO publication delay for actual generation (is D−2 available by 12:00 on D−1?): `TBD`
+- NESO day-ahead wind forecast dataset, columns, publication-time column, coverage (transmission only?): `TBD`
+  - candidate: NESO Data Portal "Day Ahead Wind Forecast" → "Historic Day Ahead Wind Forecasts"
+- Installed-capacity series, source and update frequency: `TBD`
+  - candidates: NESO day-ahead BMU forecast capacity fields; DESNZ Energy Trends quarterly capacity
+- Open-Meteo endpoint, model, run used, variables, archive start, request budget: `TBD`
+  - candidate: Single Runs API, ECMWF IFS HRES 9 km, 00z run of D−1
+- Weather mode used for the headline result (forecast / observed fallback): `TBD`
+- Weather points (name, lat, lon): `TBD` (see `configs/points.yaml`)
+- Rated wind speed used: `TBD`
+- Correction layer built? `TBD`; `alpha` chosen on validation: `TBD`
+- Training period: `TBD`; validation period: `TBD`; back-test period: `TBD`
+- Agent evaluation month: `TBD`
+- Agent model ID and temperature: `TBD` (a small, low-cost Claude model)
+- Python and key package versions: `TBD` (see `results/env.json`)
+
+---
+
+## 13. Rules for the assistant working in this repo
+
+- **Never commit or push.** The owner makes every commit and push. Read-only git (`status`, `diff`, `log`) is fine. When work is ready, list the files and suggest a commit message.
+- **Never fabricate or estimate a result.** If something hasn't been measured, write `not measured`. Placeholders must be obviously placeholders (`TBD`, `X`).
+- **Ask before:** spending money beyond small API test calls, changing scope (§4), changing the forecast time or availability rules (§3.1), or changing a metric definition.
+- **When something surprises you** (beats NESO by a wide margin, agent finds 12/12 every time, a leakage test that passes too easily): stop, investigate, and record it in the Decision Log before continuing. A suspiciously good back-test means checking for leakage first, starting with weather run times.
+- Prefer the smallest change that meets the gate. No new frameworks, services or dashboards.
+- Keep code simple enough that the owner can explain every line in an interview. Comments explain *why*, not *what*.
+- After each gate, append a 3–5 line plain-English summary to the Progress Log that the owner can say out loud.
+
+---
+
+## 14. Decision Log
+
+| ID | Date | Status | Decision | Reason | Alternatives rejected |
+|----|------|--------|----------|--------|-----------------------|
+| ADR-001 | TBD | Accepted | Forecast made at 12:00 UTC on D−1; generation lags ≥ 36 h | Mirrors day-ahead trading; prevents leakage | Using the latest available value (leaks) |
+| ADR-002 | 2026-12-07 | Superseded by ADR-005 | Observed weather as inputs, named as an upper bound | Believed archived forecasts were not freely available | — |
+| ADR-003 | TBD | Accepted | Agent proposes, code applies fixes from an allowed list | LLMs make confident mistakes; keeps runs safe and scorable | Agent writing and running its own code |
+| ADR-004 | TBD | Accepted | Bootstrap resamples days, not hours | Hours in one day share weather, so they are correlated | Hour-level resampling (falsely narrow intervals) |
+| ADR-005 | 2026-12-07 | Accepted | Primary weather = Open-Meteo Single Runs, ECMWF IFS 00z run of D−1; observed weather kept as labelled fallback and comparison | Free archived forecasts exist, so a genuine day-ahead test is possible; removes the upper-bound caveat from the headline | Observed weather only (optimistic); stitched Historical Forecast API (mostly short lead times, still optimistic) |
+| ADR-006 | 2026-12-07 | Accepted | Add NESO's published day-ahead wind forecast as a benchmark, using the version published by 12:00 on D−1 | Persistence is easy to beat; NESO's forecast is what the market already sees | Persistence only (RQ1 supported by construction) |
+| ADR-007 | 2026-12-07 | Accepted | Compare with NESO only like-for-like (same wind coverage), or report the mismatch | Embedded vs transmission-connected coverage may differ | Comparing unlike quantities |
+| ADR-008 | 2026-12-07 | Accepted | Predict capacity factor; report errors in MW. Fallback kept: predict MW with a trend feature if no capacity series can be built | GB wind capacity grows over time; an expanding window would under-predict later months | Raw MW target only |
+| ADR-009 | 2026-12-07 | Accepted | Clean-month review before fault injection; real anomalies scored as `natural` | Real data has curtailment and outages; flagging them is not an "invention" | Assuming the evaluation month is clean |
+| ADR-010 | 2026-12-07 | Accepted | Add 2 held-out faults, written after `rules.py` is frozen | Tests generalisation; core faults match the tools too closely | Core faults only |
+| ADR-011 | 2026-12-07 | Accepted | Disclose the rule checker as answer-key-informed | Its author knows the faults, so it is a reference, not a peer | Presenting agent vs rules as a fair contest |
+| ADR-012 | 2026-12-07 | Accepted (stretch only) | Add a recursive bias-correction layer on top of LightGBM, updated daily from published errors only, with `alpha` tuned on validation | Monthly retraining reacts slowly to drift; a running bias is cheap, explainable and testable for leakage | Daily full retraining (more compute, less to explain); Kalman filter / recursive least squares (more complex); online neural networks (out of scope) |
+
+---
+
+## 15. Progress Log
+
+- TBD — Project specified (v1). Next: Day 1 gate 1.
+- 2026-12-07 — Spec revised to v2: forecast weather instead of observed, NESO day-ahead benchmark, capacity-factor target, clean-month false-alarm run, held-out faults. ADR-005 to ADR-011 await owner confirmation. Next: confirm ADRs, then Day 1 gate 1.
+- 2026-12-07 — Spec v2.1: added the recursive bias-correction layer as a stretch goal (ADR-012), with its own leakage rule and tests, and a "daily operation" future-work section for the README. Next: owner confirms or rejects ADR-012.
+- 2026-12-07 — Owner confirmed ADR-005 to ADR-012 (ADR-012 as stretch only). Spec saved as `CLAUDE.md`; repo initialised. Next: Day 1 gate 1 (skeleton, `make test` runs).
+- 2026-12-07 — Day 1 gate 1 (skeleton): repo layout, pinned requirements (Python 3.12), Makefile, GitHub Actions CI and a smoke test are in place. Lint and tests pass when run directly with the venv's Python. GNU Make 4.4.1 was then installed (winget `ezwinports.make`) and `make lint test` passes locally. Gate 1 passed. Next: Day 1 gate 2 (download and align data).

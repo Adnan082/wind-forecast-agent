@@ -1,0 +1,26 @@
+# Secrets (§3.9)
+.env
+.env.*
+
+# Data: raw downloads and interim tables are rebuilt by `make data`
+data/*
+!data/.gitkeep
+
+# Large back-test outputs (§5)
+results/backtest/*.parquet
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

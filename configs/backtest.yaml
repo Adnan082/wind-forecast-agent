@@ -1,0 +1,14 @@
+# Back-test settings (CLAUDE.md §6, §12). Values marked TBD are set on Day 1 from evidence.
+seed: 42
+weather_mode: TBD          # forecast | observed (observed = upper bound, §3.2)
+rated_speed_ms: TBD        # m/s, wind speed where turbines reach full output
+periods:
+  train_start: TBD
+  validation: {start: TBD, end: TBD}   # tune here only (§3.3)
+  backtest: {start: TBD, end: TBD}
+bootstrap:
+  resamples: 2000          # resample days, not hours (ADR-004)
+lightgbm: {}               # chosen once on the validation period
+correction:                # stretch (ADR-012)
+  enabled: false
+  alpha: TBD
