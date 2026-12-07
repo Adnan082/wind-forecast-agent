@@ -150,7 +150,7 @@ wind-forecast-agent/
 - hour of day, day of week, month;
 - capacity factor lagged 48 h and 7 days.
 
-**NESO benchmark alignment.** NESO's national day-ahead forecast is half-hourly in MW. Average it to hourly UTC. If NESO's forecast covers only transmission-connected wind but our target includes embedded wind (*verify*), either compare against the matching NESO measure or rescale with a documented factor. Write the choice into §12 and ADR-007 before any comparison is reported.
+**NESO benchmark alignment.** Per ADR-013 the benchmark is Elexon `WINDFOR`, which is already hourly UTC in MW; take the latest version published ≤ 12:00 UTC on D−1. (The NESO Data Portal version is half-hourly and would be averaged to hourly UTC.) If NESO's forecast covers only transmission-connected wind but our target includes embedded wind (*verify*), either compare against the matching NESO measure or rescale with a documented factor. Write the choice into §12 and ADR-007 before any comparison is reported.
 
 **Back-test:**
 ```
@@ -166,6 +166,7 @@ for each month M in the back-test period:
 - MAE (MW); MAE ÷ mean generation;
 - **skill vs persistence = 1 − MAE_model ÷ MAE_persistence**;
 - **skill vs NESO = 1 − MAE_model ÷ MAE_NESO** (negative means NESO is better; report it either way).
+- **skill vs bias-adjusted NESO** (ADR-016): same formula against `neso_adj = a + b × neso_fc`, where `a` and `b` are fitted by least squares of `WIND` on `neso_fc` over the same training window as LightGBM for that month (never on the month being tested). Reported next to raw skill vs NESO, never instead of it.
 
 **Breakdowns:** by month; by forecast wind-speed bucket (quantiles of mean 100 m forecast speed); by hour of day. In the top wind-speed bucket, also report the mean signed error, because curtailment shows up as consistent over-forecasting.
 
@@ -305,7 +306,7 @@ for each day D in time order:
 4. Agent scorecard (core, held-out, clean-month false alarms, spread over runs) + two quoted worst mistakes.
 5. RQ verdicts.
 6. What didn't work (at least two real items).
-7. What this doesn't show: GB only; curtailment not modelled; single weather model (ECMWF); no price or P&L; one agent model; the rule checker is answer-key-informed; observed-weather results (if any) are an upper bound.
+7. What this doesn't show: GB only; actuals come from NESO's pre-cleaned, revisable generation mix (ADR-014), so lag features may use slightly revised values; curtailment not modelled; single weather model (ECMWF); no price or P&L; one agent model; the rule checker is answer-key-informed; observed-weather results (if any) are an upper bound.
 8. From back-test to daily operation (future work, not built): every morning, fetch the newest data from the NESO and Open-Meteo APIs; run rule checks, with the agent inspecting only what they flag; apply only safe fixes, with a human approving any `drop`; update the correction layer; forecast before 12:00 UTC; fall back to rules-only cleaning if the Claude API is unavailable.
 9. Reproduce in five commands.
 10. Data credits and licences (NESO, Open-Meteo, capacity source).
@@ -314,16 +315,23 @@ for each day D in time order:
 
 ## 12. Pinned facts (fill in as discovered; never guess)
 
-- NESO generation dataset name, URL, columns, units, time zone, embedded wind included? `TBD`
-- NESO publication delay for actual generation (is D−2 available by 12:00 on D−1?): `TBD`
-- NESO day-ahead wind forecast dataset, columns, publication-time column, coverage (transmission only?): `TBD`
-  - candidate: NESO Data Portal "Day Ahead Wind Forecast" → "Historic Day Ahead Wind Forecasts"
+- NESO generation dataset: NESO Data Portal `historic-generation-mix`, resource `f93d1835-75bc-43e5-84ad-12472b180a98` (CSV `df_fuel_ckan.csv`), half-hourly from 2009-01-01, MW. `DATETIME` is **UTC** (both 2025 clock-change days have 48 rows). Wind is split into `WIND` (transmission-metered) and `WIND_EMB` (embedded, estimated). NESO states the data has "seasonal decomposition applied to correct missing or irregular data points" and "is subject to change due to a data cleansing process", so values are pre-cleaned and can be revised after first publication. (checked 2026-12-07)
+- NESO publication delay for actual generation: near real time. On 2026-12-07 at about 18:20 local, the latest row was 17:00 UTC the same day, so D−2 is available by 12:00 on D−1. Revisions after first publication: not measured. (checked 2026-12-07)
+- NESO day-ahead wind forecast, NESO Data Portal archive (resource `7524ec65-f782-4258-aaf8-5b926c17b966`): columns `Datetime_GMT, Date, Settlement_period, Capacity, Incentive_forecast, Forecast_Timestamp`, half-hourly MW, from 2018. Live file published daily at 09:00–09:15 clock time. **`Forecast_Timestamp` is not a reliable publication time from Sep 2025 onwards:** Jan 2024–Aug 2025 every target day is stamped D−1 (good); Sep 2025–May 2026 many days are stamped weeks to months after the target (backfilled); Jun 2026 onwards every day is stamped day D itself at about 08:45, and the archive holds no rows for D+1 although the live file does. (checked 2026-12-07; see ADR-013)
+- Alternative benchmark source: Elexon BMRS `WINDFOR` (NESO's wind generation forecast), `https://data.elexon.co.uk/bmrs/api/v1/datasets/WINDFOR/stream`. Hourly, with a true `publishTime`, about 5 publications per day (for example 02:30, 04:30, 07:30, 09:30, 11:30 UTC in winter; one hour earlier in summer), each covering through about D+1 21:00 UTC. History confirmed back to 2024-03-01. Nov 2025 check (latest publication ≤ 12:00 UTC D−1, 720 hours): mean 12,072 MW vs `WIND` 11,018 MW and `WIND`+`WIND_EMB` 13,601 MW; correlation 0.888 with `WIND`, 0.912 with the total. Coverage is not yet settled from these numbers alone. (checked 2026-12-07)
+- Aligned table (`data/interim/aligned.parquet`, built 2026-12-07): 23,760 hours (2024-03-16 to 2026-11-30), unique UTC index; every hour has 2 half-hours of generation (no gaps, consistent with NESO pre-cleaning); every `wx_run_time` = 00:00 UTC on D−1, leads 24–47 h; every `neso_publish_time` ≤ 12:00 UTC on D−1 (10:30 or 11:30 UTC for 99% of hours); only missing values: 10 m wind on 2026-06-24 (all points). Capacity factor `WIND`/capacity: max 0.789, never > 1. Forecast vs observed 100 m wind, hourly correlation per point 0.93–0.94; mean forecast wind vs `WIND` 0.898 (observed 0.905).
+- `WINDFOR` vs `WIND` over the full period: `WINDFOR` above `WIND` in every quarter by 0.7–1.8 GW; MAE 1,612 MW vs `WIND`, 1,271 vs `WIND`+`WIND_EMB`. Bias by `WINDFOR` quintile rises from 9% (low) to 18% (high) of the forecast, which points to curtailment (metered output turned down at high wind) rather than missing embedded wind.
+- `WINDFOR` vs NESO portal `Incentive_forecast` (hours where the portal is stamped D−1; 16,846 hours, 2024-03-16 to 2026-04-23): correlation 0.997, `WINDFOR` higher by 364 MW on average; MAE vs `WIND`: portal 1,341 MW, `WINDFOR` 1,606 MW. Same forecast family; `WINDFOR` is the weaker version.
+- Coverage evidence: the NESO forecast `Capacity` (about 23.5 GW in late 2025) is above the maximum of `WIND` (18.4 GW, 2025Q4) and below `WIND` + `WIND_EMB` peaks (about 24 GW), consistent with the forecast covering metered (`WIND`) wind only. (checked 2026-12-07)
 - Installed-capacity series, source and update frequency: `TBD`
-  - candidates: NESO day-ahead BMU forecast capacity fields; DESNZ Energy Trends quarterly capacity
-- Open-Meteo endpoint, model, run used, variables, archive start, request budget: `TBD`
-  - candidate: Single Runs API, ECMWF IFS HRES 9 km, 00z run of D−1
-- Weather mode used for the headline result (forecast / observed fallback): `TBD`
-- Weather points (name, lat, lon): `TBD` (see `configs/points.yaml`)
+  - candidate: the `Capacity` column of the NESO day-ahead forecast archive. Changes every few days (20,203 MW in Jan 2024 to 25,746 MW in Dec 2026) and sometimes falls, so it may be available rather than installed capacity. Same timestamp problem as above.
+  - other candidates: NESO day-ahead BMU forecast capacity fields; DESNZ Energy Trends quarterly capacity
+- Open-Meteo forecast weather: Single Runs API `https://single-runs-api.open-meteo.com/v1/forecast`, `models=ecmwf_ifs` (IFS HRES 9 km; grid-snaps coordinates, e.g. 57.5,−4.5 → 57.540,−4.442), `run=YYYY-MM-DDT00:00` (UTC initialisation), `hourly=wind_speed_100m,wind_speed_10m,wind_direction_100m`, `wind_speed_unit=ms`, comma-separated coordinates work in one request. Test (2026-12-07): run 2024-03-13T00:00 → "model run is not available"; 2024-03-15T00:00 and 2026-12-06T00:00 → full 72 h, no nulls. `ecmwf_ifs025` single runs only from 2026-04-02 (not usable). Docs: IFS HRES 9 km available "from March 14, 2024 (IFS Cycle 49R1 hindcasts)"; cycle 50R1 from 2026-05-12 06 UTC. **Caveat to disclose:** the early runs are later hindcasts with a newer model cycle, not the forecasts as issued at the time; they use no later observations but may be slightly more skilful than the forecast actually available then. When archiving switched from hindcast to live: not documented (not measured).
+- Open-Meteo request budget (free, non-commercial): 600/min, 5,000/hour, 10,000/day, 300,000/month; requests with > 10 variables or > 2 weeks per location count as several calls; weighting of multi-location requests not documented. One request per run day (all points, 3 variables, ≤ 72 h) → about 1,000 requests for Mar 2024–Dec 2026.
+- Open-Meteo observed weather (fallback/comparison): Historical Weather API `https://archive-api.open-meteo.com/v1/archive`, `start_date`/`end_date` (yyyy-mm-dd), same variable names; ECMWF IFS 9 km reanalysis from 2017, ERA5 from 1940. Not yet test-requested.
+- Weather mode used for the headline result: **forecast** (Open-Meteo single runs, 00z on D−1, available for every day in the period). Observed (`obs_` columns) kept for the upper-bound comparison only.
+- Weather points: 8 points, 6 offshore and 2 onshore Scotland, listed with reasons in `configs/points.yaml` (approximate cluster centres chosen by hand; snapped to the 9 km grid by Open-Meteo).
+- Open-Meteo counts each location in a request as one call: 8 points × 624 requests hit the 5,000/hour limit on 2026-12-07. `data.py` now waits 6.5 s between Open-Meteo requests and 10 min on HTTP 429.
 - Rated wind speed used: `TBD`
 - Correction layer built? `TBD`; `alpha` chosen on validation: `TBD`
 - Training period: `TBD`; validation period: `TBD`; back-test period: `TBD`
@@ -361,6 +369,10 @@ for each day D in time order:
 | ADR-010 | 2026-12-07 | Accepted | Add 2 held-out faults, written after `rules.py` is frozen | Tests generalisation; core faults match the tools too closely | Core faults only |
 | ADR-011 | 2026-12-07 | Accepted | Disclose the rule checker as answer-key-informed | Its author knows the faults, so it is a reference, not a peer | Presenting agent vs rules as a fair contest |
 | ADR-012 | 2026-12-07 | Accepted (stretch only) | Add a recursive bias-correction layer on top of LightGBM, updated daily from published errors only, with `alpha` tuned on validation | Monthly retraining reacts slowly to drift; a running bias is cheap, explainable and testable for leakage | Daily full retraining (more compute, less to explain); Kalman filter / recursive least squares (more complex); online neural networks (out of scope) |
+| ADR-013 | 2026-12-07 | Accepted | NESO benchmark = Elexon BMRS `WINDFOR` (NESO's wind generation forecast), using the latest publication with `publishTime` ≤ 12:00 UTC on D−1. Target column = `WIND` (metered), not `WIND` + `WIND_EMB`; coverage to be confirmed in the data gate | The NESO Data Portal archive's `Forecast_Timestamp` cannot show what was published by 12:00 UTC on D−1 from Sep 2025 onwards (§12); `WINDFOR` has a true publish time for every version | NESO archive limited to dates stamped D−1 (loses the most recent 15 months); NESO archive as is (unverifiable availability) |
+| ADR-015 | 2026-12-07 | Accepted | Capacity for day D = the `Capacity` value in the NESO day-ahead forecast archive for D−7 (daily median over UTC date). Capacity factor = `WIND` ÷ that value | Only dated wind-capacity series found; a 7-day lag is stricter than "known on D−1" and absorbs the archive's timestamp doubts, while capacity moves slowly | DESNZ quarterly installed capacity (coarse, published with a long delay); MW target with trend (§10 fallback, kept in reserve). Caveat: the value sometimes falls, so it may be available rather than installed capacity |
+| ADR-016 | 2026-12-07 | Accepted | Report skill vs NESO twice: vs `WINDFOR` as published (raw), and vs a bias-adjusted NESO (`a + b × neso_fc`, fitted on the training window only) | Both NESO forecasts sit 9–18% above metered `WIND`, rising with output (likely curtailment, §12). A model trained on `WIND` learns that gap, so raw skill mixes forecasting skill with predicting a different quantity; the adjusted line separates them | Raw only with a caveat (headline overstates the edge); portal forecast as a second benchmark (only partly verifiable) |
+| ADR-014 | 2026-12-07 | Accepted | Keep the NESO generation mix as the target source and disclose that it is pre-cleaned by NESO and revisable | No scope change within the 2-day budget | Elexon `FUELHH` raw first-published outturn (better for "known on D−1" and the agent evaluation, but 30–45 min extra and a scope change) |
 
 ---
 
@@ -371,3 +383,4 @@ for each day D in time order:
 - 2026-12-07 — Spec v2.1: added the recursive bias-correction layer as a stretch goal (ADR-012), with its own leakage rule and tests, and a "daily operation" future-work section for the README. Next: owner confirms or rejects ADR-012.
 - 2026-12-07 — Owner confirmed ADR-005 to ADR-012 (ADR-012 as stretch only). Spec saved as `CLAUDE.md`; repo initialised. Next: Day 1 gate 1 (skeleton, `make test` runs).
 - 2026-12-07 — Day 1 gate 1 (skeleton): repo layout, pinned requirements (Python 3.12), Makefile, GitHub Actions CI and a smoke test are in place. Lint and tests pass when run directly with the venv's Python. GNU Make 4.4.1 was then installed (winget `ezwinports.make`) and `make lint test` passes locally. Gate 1 passed. Next: Day 1 gate 2 (download and align data).
+- 2026-12-07 — Day 1 gate 2 (data) passed. All four sources are downloaded, cached and aligned into one hourly UTC table of 990 days, with alignment tests for both clock-change days. Three surprises changed the plan: NESO's own forecast archive has unreliable publication times, so the benchmark is NESO's forecast as published on Elexon (`WINDFOR`); NESO's forecasts sit 9–18% above metered wind, most likely because of curtailment, so skill vs NESO is reported both raw and bias-adjusted; and the first weather runs are hindcasts from a newer ECMWF model, to be disclosed. What didn't work: the first download hit Open-Meteo's hourly limit and had to be throttled and resumed. Next: gate 3, `PREDICTIONS.md`.

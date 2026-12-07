@@ -1,3 +1,12 @@
-# Weather points near major GB wind areas (CLAUDE.md §4). Filled in on Day 1; never guessed.
-# Each entry: {name: str, lat: float, lon: float}
-points: []  # TBD
+# Weather points near major GB wind areas (CLAUDE.md §4). Coordinates are approximate centres of
+# each wind-farm cluster, chosen by hand; Open-Meteo snaps them to the nearest 9 km grid cell.
+# Mix: 6 offshore (most metered wind capacity), 2 onshore Scotland.
+points:
+  - {name: dogger_bank, lat: 54.8, lon: 1.9}        # offshore, North Sea (Dogger Bank A/B/C)
+  - {name: hornsea, lat: 53.9, lon: 1.8}            # offshore, North Sea (Hornsea 1/2)
+  - {name: east_anglia, lat: 52.2, lon: 2.4}        # offshore, East Anglia ONE/THREE, Galloper
+  - {name: thames, lat: 51.6, lon: 1.5}             # offshore, Thames estuary (London Array)
+  - {name: moray_firth, lat: 58.2, lon: -2.8}       # offshore, Moray Firth (Beatrice, Moray East)
+  - {name: forth, lat: 56.6, lon: -1.8}             # offshore, Firth of Forth (Seagreen)
+  - {name: southern_uplands, lat: 55.45, lon: -3.6} # onshore Scotland (Clyde, Dersalloch area)
+  - {name: highlands, lat: 57.3, lon: -4.6}         # onshore Scotland (Great Glen / Beauly area)
