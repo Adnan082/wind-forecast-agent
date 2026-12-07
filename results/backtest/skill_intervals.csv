@@ -1,0 +1,5 @@
+reference,skill,ci95_low,ci95_high,days,resamples
+persistence,0.7239,0.7054,0.7409,548,2000
+neso,0.3521,0.3066,0.3916,548,2000
+neso_adj,-0.0161,-0.0655,0.0319,548,2000
+seasonal,0.6782,0.6575,0.6985,548,2000

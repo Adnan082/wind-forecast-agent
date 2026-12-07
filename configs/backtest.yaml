@@ -6,13 +6,20 @@ rated_speed_ms: 13         # m/s; mean forecast power curve levels off at 13-16 
 # last day = end of the last full month at the time of download (CLAUDE.md §12).
 data_period: {start: "2024-03-16", end: "2026-11-30"}
 capacity_lag_days: 7       # ADR-015
+# Months are scored one at a time, each trained on every hour before it (expanding window).
 periods:
-  train_start: TBD
-  validation: {start: TBD, end: TBD}   # tune here only (§3.3)
-  backtest: {start: TBD, end: TBD}
+  validation: {start: "2024-12-01", end: "2025-05-31"}   # tune here only (§3.3)
+  backtest: {start: "2025-06-01", end: "2026-11-30"}     # reported results
 bootstrap:
   resamples: 2000          # resample days, not hours (ADR-004)
-lightgbm: {}               # chosen once on the validation period
+# Searched on the validation months only (results/backtest/validation_grid.csv).
+tuning_grid:
+  objective: [regression, regression_l1]
+  num_leaves: [15, 31, 63]
+  learning_rate: [0.03, 0.06]
+  n_estimators: [300, 600]
+# Frozen 2026-12-07 after tuning, before the back-test was run (ADR-017).
+lightgbm: {objective: regression, num_leaves: 31, learning_rate: 0.03, n_estimators: 600}
 correction:                # stretch (ADR-012)
   enabled: false
   alpha: TBD

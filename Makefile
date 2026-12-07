@@ -1,10 +1,10 @@
 # Run from an activated virtual environment, or override: make test PYTHON=.venv/Scripts/python.exe
 PYTHON ?= python
 
-.PHONY: help install data features backtest agent-eval figures test lint format
+.PHONY: help install data eda features tune backtest agent-eval figures test lint format
 
 help:
-	@echo "Targets: install data features backtest agent-eval figures test lint format"
+	@echo "Targets: install data eda features tune backtest agent-eval figures test lint format"
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt
@@ -17,8 +17,15 @@ data:
 features:
 	$(PYTHON) -m windfc.features
 
+eda:
+	$(PYTHON) -m windfc.eda
+
+# Tuning uses the validation months only; its output is frozen by hand into configs/backtest.yaml.
+tune:
+	$(PYTHON) -m windfc.backtest tune
+
 backtest:
-	$(PYTHON) -m windfc.backtest
+	$(PYTHON) -m windfc.backtest run
 
 agent-eval:
 	$(PYTHON) -m windfc.agent.score
