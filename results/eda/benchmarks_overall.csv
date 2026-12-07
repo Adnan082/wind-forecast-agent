@@ -1,0 +1,2 @@
+,hours,mean_actual_mw,mae_persistence_mw,mae_neso_mw,bias_neso_mw,std_neso_error_mw,mae_neso_offset_removed_insample_mw,neso_skill_vs_persistence
+0,23712,7748.334,3984.83,1612.427,1294.891,1699.363,1337.296,0.595
