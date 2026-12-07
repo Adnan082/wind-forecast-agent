@@ -26,6 +26,7 @@ tune:
 
 backtest:
 	$(PYTHON) -m windfc.backtest run
+	$(PYTHON) -m windfc.backtest run-observed
 
 agent-eval:
 	$(PYTHON) -m windfc.agent.score

@@ -71,6 +71,17 @@ def test_weather_features_come_from_the_recorded_run() -> None:
     assert (f["wx_ws100cube_a"] == a["wx_ws100_a"].clip(upper=13) ** 3).all()
 
 
+def test_forecast_weather_is_the_default_and_unknown_modes_are_rejected() -> None:
+    a = make_aligned()
+    for p in ("a", "b"):
+        a[f"obs_ws100_{p}"] = 99.0  # observed weather: must never leak into the default build
+        a[f"obs_wd100_{p}"] = 0.0
+    assert (build_features(a, rated_speed_ms=13)["wx_ws100_a"] != 99.0).all()
+    assert (build_features(a, rated_speed_ms=13, weather="obs")["wx_ws100_a"] == 99.0).all()
+    with pytest.raises(ValueError):
+        build_features(a, rated_speed_ms=13, weather="observed")
+
+
 # ---- the test must fail on deliberately bad inputs --------------------------------------------
 
 

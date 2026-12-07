@@ -20,7 +20,7 @@ import yaml
 
 from windfc import baselines, model
 from windfc.data import ROOT
-from windfc.features import FEATURES_PATH, feature_spec
+from windfc.features import FEATURES_OBSERVED_PATH, FEATURES_PATH, feature_spec
 
 OUT = ROOT / "results" / "backtest"
 CONFIG = ROOT / "configs" / "backtest.yaml"
@@ -229,6 +229,45 @@ def analyse() -> None:
         print(f"\n== {name} ==\n{table.to_string()}")
 
 
+UPPER_BOUND_LABEL = "observed weather — upper bound"
+
+
+def run_observed() -> None:
+    """Same months, same frozen params, observed instead of forecast weather (§6 weather-mode
+    comparison). The gap to the main run is the cost of weather-forecast error. Not day-ahead."""
+    _, cfg, features = load()
+    feats = pd.read_parquet(FEATURES_OBSERVED_PATH)
+    bt = cfg["periods"]["backtest"]
+    pred = run_months(feats, bt["start"], bt["end"], features, cfg["lightgbm"], cfg["seed"])
+    forecast = pd.read_parquet(OUT / "predictions.parquet")
+    if not pred.index.equals(forecast.index):
+        raise ValueError("observed and forecast runs cover different hours")
+
+    mae_fc = mae(forecast["lgbm"], forecast["actual"])
+    mae_obs = mae(pred["lgbm"], pred["actual"])
+    # Paired day bootstrap of the MAE reduction from perfect weather knowledge.
+    both = pd.DataFrame(
+        {"actual": forecast["actual"], "lgbm": pred["lgbm"], "fc": forecast["lgbm"]}
+    )
+    point, lo, hi = bootstrap_skill(both, "fc", cfg["bootstrap"]["resamples"], cfg["seed"])
+    table = pd.DataFrame(
+        [
+            {"weather_mode": "forecast (day-ahead, primary)", "mae_lgbm_mw": mae_fc},
+            {"weather_mode": UPPER_BOUND_LABEL, "mae_lgbm_mw": mae_obs},
+        ]
+    )
+    table["mae_reduction_vs_forecast"] = [0.0, point]
+    table["ci95_low"] = [None, lo]
+    table["ci95_high"] = [None, hi]
+    out = OUT / "weather_mode_comparison.csv"
+    table.round(4).to_csv(out, index=False)
+
+    month = metrics_by_month(pred)
+    month.insert(0, "label", UPPER_BOUND_LABEL)
+    month.to_csv(OUT / "metrics_by_month_observed_weather_upper_bound.csv")
+    print(table.round(4).to_string(index=False))
+
+
 if __name__ == "__main__":
-    commands = {"tune": tune, "run": run, "analyse": analyse}
+    commands = {"tune": tune, "run": run, "analyse": analyse, "run-observed": run_observed}
     commands[sys.argv[1] if len(sys.argv) > 1 else "run"]()

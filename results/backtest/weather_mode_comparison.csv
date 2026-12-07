@@ -1,0 +1,3 @@
+weather_mode,mae_lgbm_mw,mae_reduction_vs_forecast,ci95_low,ci95_high
+"forecast (day-ahead, primary)",1115.5153,0.0,,
+observed weather — upper bound,946.8168,0.1512,0.1241,0.1778
