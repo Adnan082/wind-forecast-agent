@@ -1,7 +1,7 @@
 # Back-test settings (CLAUDE.md §6, §12). Values marked TBD are set on Day 1 from evidence.
 seed: 42
 weather_mode: TBD          # forecast | observed (observed = upper bound, §3.2)
-rated_speed_ms: TBD        # m/s, wind speed where turbines reach full output
+rated_speed_ms: 13         # m/s; mean forecast power curve levels off at 13-16 m/s (results/eda/power_curve.csv)
 # Target days covered by the aligned table. First day = first archived 00z run (2024-03-15) + 1;
 # last day = end of the last full month at the time of download (CLAUDE.md §12).
 data_period: {start: "2024-03-16", end: "2026-11-30"}
