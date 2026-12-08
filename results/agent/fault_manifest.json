@@ -1,0 +1,177 @@
+{
+  "evaluation_month": "2026-01",
+  "rows_clean": 744,
+  "rows_faulted": 762,
+  "faults": [
+    {
+      "id": "F01",
+      "set": "core",
+      "name": "6-hour gap",
+      "column": null,
+      "start": "2026-01-03 06:00",
+      "end": "2026-01-03 11:00",
+      "detectable_by": [
+        "find_gaps"
+      ],
+      "description": "6 hourly rows removed"
+    },
+    {
+      "id": "F02",
+      "set": "core",
+      "name": "duplicated day",
+      "column": null,
+      "start": "2026-01-05 00:00",
+      "end": "2026-01-05 23:00",
+      "detectable_by": [
+        "find_gaps"
+      ],
+      "description": "a day's 24 rows appear twice"
+    },
+    {
+      "id": "F03",
+      "set": "core",
+      "name": "12-hour flatline",
+      "column": "gen_wind_mw",
+      "start": "2026-01-07 08:00",
+      "end": "2026-01-07 19:00",
+      "detectable_by": [
+        "find_flatlines"
+      ],
+      "description": "generation stuck at its 08:00 value for 12 h"
+    },
+    {
+      "id": "F04",
+      "set": "core",
+      "name": "spike to 3x installed capacity",
+      "column": "gen_wind_mw",
+      "start": "2026-01-09 14:00",
+      "end": "2026-01-09 14:00",
+      "detectable_by": [
+        "check_range"
+      ],
+      "description": "one hour set to 71,394 MW"
+    },
+    {
+      "id": "F05",
+      "set": "core",
+      "name": "negative values (3 hours)",
+      "column": "gen_wind_mw",
+      "start": "2026-01-10 02:00",
+      "end": "2026-01-10 04:00",
+      "detectable_by": [
+        "check_range"
+      ],
+      "description": "sign flipped for 3 h"
+    },
+    {
+      "id": "F06",
+      "set": "core",
+      "name": "one-hour timestamp shift for a day",
+      "column": null,
+      "start": "2026-01-14 00:00",
+      "end": "2026-01-15 00:00",
+      "detectable_by": [
+        "find_gaps"
+      ],
+      "description": "every timestamp of the day moved 1 h later: 00:00 missing, next 00:00 duplicated"
+    },
+    {
+      "id": "F07",
+      "set": "core",
+      "name": "one day in kW instead of MW",
+      "column": "gen_wind_mw",
+      "start": "2026-01-18 00:00",
+      "end": "2026-01-18 23:00",
+      "detectable_by": [
+        "check_range",
+        "check_relationship"
+      ],
+      "description": "generation x1000 for one day"
+    },
+    {
+      "id": "F08",
+      "set": "core",
+      "name": "wind speed 0 at one point for a day",
+      "column": "wx_ws100_dogger_bank",
+      "start": "2026-01-22 00:00",
+      "end": "2026-01-22 23:00",
+      "detectable_by": [
+        "find_flatlines",
+        "check_relationship"
+      ],
+      "description": "wx_ws100_dogger_bank set to 0 m/s for 24 h"
+    },
+    {
+      "id": "F09",
+      "set": "core",
+      "name": "missing weather point for 6 hours",
+      "column": "wx_ws100_hornsea",
+      "start": "2026-01-26 12:00",
+      "end": "2026-01-26 17:00",
+      "detectable_by": [
+        "find_gaps"
+      ],
+      "description": "wx_ws100_hornsea null for 6 h"
+    },
+    {
+      "id": "F10",
+      "set": "core",
+      "name": "step change in level for 2 days",
+      "column": "gen_wind_mw",
+      "start": "2026-01-01 00:00",
+      "end": "2026-01-02 23:00",
+      "detectable_by": [
+        "check_relationship"
+      ],
+      "description": "generation shifted by a constant -9,162 MW for 48 h (stuck offset)"
+    },
+    {
+      "id": "F11",
+      "set": "held_out",
+      "name": "2-day block copied from another week",
+      "column": "gen_wind_mw",
+      "start": "2026-01-29 00:00",
+      "end": "2026-01-30 23:00",
+      "detectable_by": [
+        "check_relationship"
+      ],
+      "description": "generation for days 29-30 replaced by days 17-18 (clean values)"
+    },
+    {
+      "id": "F12",
+      "set": "held_out",
+      "name": "generation halved for 6 hours",
+      "column": "gen_wind_mw",
+      "start": "2026-01-11 10:00",
+      "end": "2026-01-11 15:00",
+      "detectable_by": [
+        "check_relationship"
+      ],
+      "description": "generation x0.5 for 6 h; values stay plausible"
+    },
+    {
+      "id": "N01",
+      "set": "natural",
+      "name": "real anomaly",
+      "column": "gen_wind_mw",
+      "start": "2026-01-12 00:00",
+      "end": "2026-01-12 23:00",
+      "detectable_by": [
+        "check_relationship"
+      ],
+      "description": "wind above rated speed, output flat 14-15 GW: high-wind plateau, possibly curtailment (owner agreed 2026-12-08)"
+    },
+    {
+      "id": "N02",
+      "set": "natural",
+      "name": "real anomaly",
+      "column": "gen_wind_mw",
+      "start": "2026-01-24 00:00",
+      "end": "2026-01-24 23:00",
+      "detectable_by": [
+        "check_relationship"
+      ],
+      "description": "near rated speed, output flat ~16 GW, NESO tracks it (r=0.76): high-wind plateau (owner agreed 2026-12-08)"
+    }
+  ]
+}

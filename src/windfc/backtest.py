@@ -190,14 +190,16 @@ def tune() -> None:
 
 def write_env(cfg: dict) -> None:
     pkgs = ["numpy", "pandas", "pyarrow", "lightgbm", "PyYAML", "requests", "anthropic"]
-    env = {
+    path = ROOT / "results" / "env.json"
+    env = json.loads(path.read_text()) if path.exists() else {}  # keep the agent entry
+    env |= {
         "python": sys.version.split()[0],
         "os": platform.platform(),
         "date_utc": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"),
         "packages": {p: metadata.version(p) for p in pkgs},
         "backtest": {"seed": cfg["seed"], "lightgbm": cfg["lightgbm"], "periods": cfg["periods"]},
     }
-    (ROOT / "results" / "env.json").write_text(json.dumps(env, indent=2))
+    path.write_text(json.dumps(env, indent=2))
 
 
 def run() -> None:

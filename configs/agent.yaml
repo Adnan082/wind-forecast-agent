@@ -1,8 +1,14 @@
 # Agent settings (CLAUDE.md §7). Model ID and temperature are recorded in results/env.json.
-model_id: TBD              # a small, low-cost Claude model
-temperature: TBD
-max_steps: 25
-repeat_limit: 3            # stop after the same tool call is repeated this many times
+model_id: claude-haiku-5-5 # small, low-cost Claude model (checked available 2026-12-08)
+# Claude Haiku 5.5 rejects any non-default temperature (400), so it is fixed at the API default
+# of 1 and not sent. Run-to-run variation is therefore expected and is measured over 3 runs.
+temperature: 1
+effort: medium             # thinking depth; the model's default, written down so it stays fixed
+thinking_display: summarized  # keep readable reasoning in the log, to quote the worst mistakes
+max_tokens: 16000
+max_steps: 25              # one step = one model response
+repeat_limit: 3            # stop when the same tool call (name + arguments) is made this many times
 runs: 3
+evaluation_month: "2026-01"  # chosen by the owner 2026-12-08, before any agent output on it
 allowed_fix_methods: [drop, interpolate_linear, flag_only]
 interpolate_max_gap_hours: 3

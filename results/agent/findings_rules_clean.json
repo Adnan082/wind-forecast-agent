@@ -1,0 +1,41 @@
+{
+  "issues": [
+    {
+      "id": "relationship-1",
+      "tool": "relationship",
+      "column": "gen_wind_mw",
+      "start": "2026-01-12 00:00",
+      "end": "2026-01-12 23:00",
+      "hours": 24,
+      "detail": "gen_wind_mw vs wx_ws100_mean breaks on 2026-01-12: weak_correlation"
+    },
+    {
+      "id": "relationship-2",
+      "tool": "relationship",
+      "column": "gen_wind_mw",
+      "start": "2026-01-16 00:00",
+      "end": "2026-01-16 23:00",
+      "hours": 24,
+      "detail": "gen_wind_mw vs wx_ws100_mean breaks on 2026-01-16: weak_correlation, lagged"
+    },
+    {
+      "id": "relationship-3",
+      "tool": "relationship",
+      "column": "gen_wind_mw",
+      "start": "2026-01-21 00:00",
+      "end": "2026-01-21 23:00",
+      "hours": 24,
+      "detail": "gen_wind_mw vs wx_ws100_mean breaks on 2026-01-21: lagged"
+    },
+    {
+      "id": "relationship-4",
+      "tool": "relationship",
+      "column": "gen_wind_mw",
+      "start": "2026-01-24 00:00",
+      "end": "2026-01-24 23:00",
+      "hours": 24,
+      "detail": "gen_wind_mw vs wx_ws100_mean breaks on 2026-01-24: weak_correlation, lagged"
+    }
+  ],
+  "proposals": []
+}
