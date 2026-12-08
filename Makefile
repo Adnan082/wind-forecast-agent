@@ -1,7 +1,7 @@
 # Run from an activated virtual environment, or override: make test PYTHON=.venv/Scripts/python.exe
 PYTHON ?= python
 
-.PHONY: help install data eda features tune backtest agent-eval figures test lint format
+.PHONY: help install data eda features tune backtest agent-clean agent-faults agent-runs agent-eval figures test lint format
 
 help:
 	@echo "Targets: install data eda features tune backtest agent-eval figures test lint format"
@@ -27,6 +27,18 @@ tune:
 backtest:
 	$(PYTHON) -m windfc.backtest run
 	$(PYTHON) -m windfc.backtest run-observed
+
+# Agent evaluation (§8). agent-clean and agent-runs call the Claude API (a few cents in total).
+agent-clean:
+	$(PYTHON) -m windfc.agent.clean_month
+
+agent-faults:
+	$(PYTHON) -m windfc.agent.faults
+
+agent-runs:
+	$(PYTHON) -m windfc.agent.loop --month 2026-01 --run-name run1 --table data/interim/faulted_eval_month.parquet
+	$(PYTHON) -m windfc.agent.loop --month 2026-01 --run-name run2 --table data/interim/faulted_eval_month.parquet
+	$(PYTHON) -m windfc.agent.loop --month 2026-01 --run-name run3 --table data/interim/faulted_eval_month.parquet
 
 agent-eval:
 	$(PYTHON) -m windfc.agent.score

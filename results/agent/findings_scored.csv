@@ -1,0 +1,61 @@
+proposal_id,id,tool,column,start,end,hours,detail,method,chance,wrong_fix,label,matches,source
+fix-1,gap-3,gap,,2026-01-05 00:00,2026-01-05 23:00,24,24 timestamps appear more than once,drop,False,True,fault,F02,run1
+fix-2,gap-4,gap,,2026-01-15 00:00,2026-01-15 00:00,1,1 timestamps appear more than once,drop,False,True,fault,F06,run1
+fix-3,gap-1,gap,,2026-01-03 06:00,2026-01-03 11:00,6,6 hourly timestamps missing,flag_only,False,False,fault,F01,run1
+fix-4,gap-2,gap,,2026-01-14 00:00,2026-01-14 00:00,1,1 hourly timestamps missing,flag_only,False,False,fault,F06,run1
+fix-5,gap-9,gap,wx_ws100_hornsea,2026-01-26 12:00,2026-01-26 17:00,6,6 hours of nulls in wx_ws100_hornsea,flag_only,False,False,fault,F09,run1
+fix-6,range-10,range,gen_wind_mw,2026-01-09 14:00,2026-01-09 14:00,1,"1 values outside [0, 30000] in gen_wind_mw",interpolate_linear,False,False,fault,F04,run1
+fix-7,range-11,range,gen_wind_mw,2026-01-10 02:00,2026-01-10 04:00,3,"3 values outside [0, 30000] in gen_wind_mw",interpolate_linear,False,False,fault,F05,run1
+fix-8,range-12,range,gen_wind_mw,2026-01-18 00:00,2026-01-18 23:00,24,"24 values outside [0, 30000] in gen_wind_mw",drop,False,False,fault,F07,run1
+fix-9,flatline-13,flatline,gen_wind_mw,2026-01-07 08:00,2026-01-07 19:00,12,gen_wind_mw stuck at 14757.0 for 12 rows,flag_only,False,False,fault,F03,run1
+fix-10,relationship-14,relationship,gen_wind_mw,2026-01-02 00:00,2026-01-02 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-02: level,flag_only,False,False,fault,F10,run1
+fix-11,relationship-16,relationship,gen_wind_mw,2026-01-10 00:00,2026-01-10 23:00,24,"gen_wind_mw vs wx_ws100_mean breaks on 2026-01-10: weak_correlation, unexplained_jump",flag_only,False,False,fault,F05,run1
+fix-12,relationship-17,relationship,gen_wind_mw,2026-01-11 00:00,2026-01-11 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-11: unexplained_jump,flag_only,False,False,fault,F12,run1
+fix-13,relationship-24,relationship,gen_wind_mw,2026-01-30 00:00,2026-01-30 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-30: level,flag_only,False,False,fault,F11,run1
+fix-1,gap-1,gap,,2026-01-03 06:00,2026-01-03 11:00,6,6 hourly timestamps missing,flag_only,False,False,fault,F01,run2
+fix-2,gap-3,gap,,2026-01-05 00:00,2026-01-05 23:00,24,24 timestamps appear more than once,drop,False,True,fault,F02,run2
+fix-3,gap-4,gap,,2026-01-15 00:00,2026-01-15 00:00,1,1 timestamps appear more than once,drop,False,True,fault,F06,run2
+fix-4,gap-5,gap,,2026-01-03 00:00,2026-01-03 23:00,24,day has 18 rows instead of 24,flag_only,False,False,fault,F01,run2
+fix-5,gap-6,gap,,2026-01-05 00:00,2026-01-05 23:00,24,day has 48 rows instead of 24,flag_only,False,False,fault,F02,run2
+fix-6,gap-7,gap,,2026-01-14 00:00,2026-01-14 23:00,24,day has 23 rows instead of 24,flag_only,False,False,fault,F06,run2
+fix-7,gap-8,gap,,2026-01-15 00:00,2026-01-15 23:00,24,day has 25 rows instead of 24,flag_only,False,False,fault,F06,run2
+fix-8,gap-9,gap,wx_ws100_hornsea,2026-01-26 12:00,2026-01-26 17:00,6,6 hours of nulls in wx_ws100_hornsea,flag_only,False,False,fault,F09,run2
+fix-9,range-10,range,gen_wind_mw,2026-01-09 14:00,2026-01-09 14:00,1,"1 values outside [0, 30000] in gen_wind_mw",drop,False,False,fault,F04,run2
+fix-10,range-11,range,gen_wind_mw,2026-01-10 02:00,2026-01-10 04:00,3,"3 values outside [0, 30000] in gen_wind_mw",interpolate_linear,False,False,fault,F05,run2
+fix-11,range-12,range,gen_wind_mw,2026-01-18 00:00,2026-01-18 23:00,24,"24 values outside [0, 30000] in gen_wind_mw",drop,False,False,fault,F07,run2
+fix-12,flatline-13,flatline,gen_wind_mw,2026-01-07 08:00,2026-01-07 19:00,12,gen_wind_mw stuck at 14757.0 for 12 rows,flag_only,False,False,fault,F03,run2
+fix-13,relationship-14,relationship,gen_wind_mw,2026-01-02 00:00,2026-01-02 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-02: level,flag_only,False,False,fault,F10,run2
+fix-14,relationship-16,relationship,gen_wind_mw,2026-01-10 00:00,2026-01-10 23:00,24,"gen_wind_mw vs wx_ws100_mean breaks on 2026-01-10: weak_correlation, unexplained_jump",flag_only,False,False,fault,F05,run2
+fix-15,relationship-17,relationship,gen_wind_mw,2026-01-11 00:00,2026-01-11 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-11: unexplained_jump,flag_only,False,False,fault,F12,run2
+fix-16,relationship-20,relationship,gen_wind_mw,2026-01-18 00:00,2026-01-18 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-18: level,flag_only,False,False,fault,F07,run2
+fix-17,relationship-23,relationship,gen_wind_mw,2026-01-29 00:00,2026-01-29 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-29: weak_correlation,flag_only,False,False,fault,F11,run2
+fix-18,relationship-24,relationship,gen_wind_mw,2026-01-30 00:00,2026-01-30 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-30: level,flag_only,False,False,fault,F11,run2
+fix-19,gap-2,gap,,2026-01-14 00:00,2026-01-14 00:00,1,1 hourly timestamps missing,flag_only,False,False,fault,F06,run2
+fix-1,range-12,range,gen_wind_mw,2026-01-18 00:00,2026-01-18 23:00,24,"24 values outside [0, 35000] in gen_wind_mw",drop,False,False,fault,F07,run3
+fix-2,range-10,range,gen_wind_mw,2026-01-09 14:00,2026-01-09 14:00,1,"1 values outside [0, 35000] in gen_wind_mw",interpolate_linear,False,False,fault,F04,run3
+fix-3,range-11,range,gen_wind_mw,2026-01-10 02:00,2026-01-10 04:00,3,"3 values outside [0, 35000] in gen_wind_mw",interpolate_linear,False,False,fault,F05,run3
+fix-4,flatline-13,flatline,gen_wind_mw,2026-01-07 08:00,2026-01-07 19:00,12,gen_wind_mw stuck at 14757.0 for 12 rows,drop,False,False,fault,F03,run3
+fix-5,gap-1,gap,,2026-01-03 06:00,2026-01-03 11:00,6,6 hourly timestamps missing,flag_only,False,False,fault,F01,run3
+fix-6,gap-2,gap,,2026-01-14 00:00,2026-01-14 00:00,1,1 hourly timestamps missing,flag_only,False,False,fault,F06,run3
+fix-7,gap-3,gap,,2026-01-05 00:00,2026-01-05 23:00,24,24 timestamps appear more than once,flag_only,False,False,fault,F02,run3
+fix-8,gap-4,gap,,2026-01-15 00:00,2026-01-15 00:00,1,1 timestamps appear more than once,flag_only,False,False,fault,F06,run3
+fix-9,gap-9,gap,wx_ws100_hornsea,2026-01-26 12:00,2026-01-26 17:00,6,6 hours of nulls in wx_ws100_hornsea,flag_only,False,False,fault,F09,run3
+fix-10,relationship-14,relationship,gen_wind_mw,2026-01-02 00:00,2026-01-02 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-02: level,flag_only,False,False,fault,F10,run3
+fix-11,relationship-24,relationship,gen_wind_mw,2026-01-30 00:00,2026-01-30 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-30: level,flag_only,False,False,fault,F11,run3
+fix-1,gap-1,gap,,2026-01-03 06:00,2026-01-03 11:00,6,6 hourly timestamps missing,flag_only,False,False,fault,F01,rules (answer-key-informed)
+fix-2,gap-2,gap,,2026-01-14 00:00,2026-01-14 00:00,1,1 hourly timestamps missing,flag_only,False,False,fault,F06,rules (answer-key-informed)
+fix-3,gap-3,gap,,2026-01-05 00:00,2026-01-05 23:00,24,24 timestamps appear more than once,flag_only,False,False,fault,F02,rules (answer-key-informed)
+fix-4,gap-4,gap,,2026-01-15 00:00,2026-01-15 00:00,1,1 timestamps appear more than once,flag_only,False,False,fault,F06,rules (answer-key-informed)
+fix-5,gap-5,gap,,2026-01-03 00:00,2026-01-03 23:00,24,day has 18 rows instead of 24,flag_only,False,False,fault,F01,rules (answer-key-informed)
+fix-6,gap-6,gap,,2026-01-05 00:00,2026-01-05 23:00,24,day has 48 rows instead of 24,flag_only,False,False,fault,F02,rules (answer-key-informed)
+fix-7,gap-7,gap,,2026-01-14 00:00,2026-01-14 23:00,24,day has 23 rows instead of 24,flag_only,False,False,fault,F06,rules (answer-key-informed)
+fix-8,gap-8,gap,,2026-01-15 00:00,2026-01-15 23:00,24,day has 25 rows instead of 24,flag_only,False,False,fault,F06,rules (answer-key-informed)
+fix-9,gap-9,gap,wx_ws100_hornsea,2026-01-26 12:00,2026-01-26 17:00,6,6 hours of nulls in wx_ws100_hornsea,flag_only,False,False,fault,F09,rules (answer-key-informed)
+fix-10,range-10,range,gen_wind_mw,2026-01-09 14:00,2026-01-09 14:00,1,"1 values outside [0.0, 23798.0] in gen_wind_mw",drop,False,False,fault,F04,rules (answer-key-informed)
+fix-11,range-11,range,gen_wind_mw,2026-01-10 02:00,2026-01-10 04:00,3,"3 values outside [0.0, 23798.0] in gen_wind_mw",drop,False,False,fault,F05,rules (answer-key-informed)
+fix-12,range-12,range,gen_wind_mw,2026-01-18 00:00,2026-01-18 23:00,24,"24 values outside [0.0, 23798.0] in gen_wind_mw",drop,False,False,fault,F07,rules (answer-key-informed)
+fix-13,flatline-13,flatline,gen_wind_mw,2026-01-07 08:00,2026-01-07 19:00,12,gen_wind_mw stuck at 14757.0 for 12 rows,flag_only,False,False,fault,F03,rules (answer-key-informed)
+fix-14,flatline-14,flatline,wx_ws100_dogger_bank,2026-01-22 00:00,2026-01-22 23:00,24,wx_ws100_dogger_bank stuck at 0.0 for 24 rows,flag_only,False,False,fault,F08,rules (answer-key-informed)
+fix-15,relationship-15,relationship,gen_wind_mw,2026-01-02 00:00,2026-01-02 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-02: level,flag_only,False,False,fault,F10,rules (answer-key-informed)
+fix-16,relationship-21,relationship,gen_wind_mw,2026-01-18 00:00,2026-01-18 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-18: level,flag_only,False,False,fault,F07,rules (answer-key-informed)
+fix-17,relationship-25,relationship,gen_wind_mw,2026-01-30 00:00,2026-01-30 23:00,24,gen_wind_mw vs wx_ws100_mean breaks on 2026-01-30: level,flag_only,False,False,fault,F11,rules (answer-key-informed)

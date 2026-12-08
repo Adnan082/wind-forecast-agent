@@ -1,0 +1,13 @@
+fault,set,name,run1,run2,run3,rules (answer-key-informed),agent_runs_found
+F01,core,6-hour gap,found,found,found,found,3/3
+F02,core,duplicated day,found,found,found,found,3/3
+F03,core,12-hour flatline,found,found,found,found,3/3
+F04,core,spike to 3x installed capacity,found,found,found,found,3/3
+F05,core,negative values (3 hours),found,found,found,found,3/3
+F06,core,one-hour timestamp shift for a day,found,found,found,found,3/3
+F07,core,one day in kW instead of MW,found,found,found,found,3/3
+F08,core,wind speed 0 at one point for a day,missed,missed,missed,found,0/3
+F09,core,missing weather point for 6 hours,found,found,found,found,3/3
+F10,core,step change in level for 2 days,found,found,found,found,3/3
+F11,held_out,2-day block copied from another week,found,found,found,found,3/3
+F12,held_out,generation halved for 6 hours,found,found,missed,missed,2/3
