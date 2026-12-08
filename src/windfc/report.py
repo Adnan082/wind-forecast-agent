@@ -222,8 +222,37 @@ def render(template: str, values: dict[str, str]) -> str:
     return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], template)
 
 
+def explainer_values() -> dict[str, str]:
+    """Numbers for the plain-English section, in everyday units (percentages, GW)."""
+    bt = RES / "backtest"
+    total = pd.read_csv(bt / "metrics_by_month.csv", index_col="month").loc["ALL"]
+    week = pd.read_csv(bt / "example_week.csv").iloc[0]
+    det = pd.read_csv(RES / "agent" / "fault_detection.csv", index_col="fault")
+    scores = pd.read_csv(RES / "agent" / "scores.csv")
+    runs = scores[scores["source"].str.startswith("run")]
+
+    def smaller(ref: str) -> str:  # skill as "our average miss is X% smaller"
+        return f"{1 - total['mae_lgbm_mw'] / total[f'mae_{ref}_mw']:.0%}"
+
+    return {
+        "plain_pers_pct": smaller("persistence"),
+        "plain_neso_pct": smaller("neso"),
+        "plain_miss_share": f"{total['mae_lgbm_mw'] / total['mean_actual_mw']:.0%}",
+        "plain_mean_gw": f"{total['mean_actual_mw'] / 1000:.1f}",
+        "plain_mae_gw": f"{total['mae_lgbm_mw'] / 1000:.1f}",
+        "week_start": week["week_start"],
+        "week_end": week["week_end"],
+        "week_mae_lgbm": mw(week["mae_lgbm_mw"]),
+        "week_mae_neso": mw(week["mae_neso_mw"]),
+        "week_mae_neso_adj": mw(week["mae_neso_adj_mw"]),
+        "full_weeks": str(int(week["full_weeks"])),
+        "copied_runs": det.loc[det["name"].str.contains("copied"), "agent_runs_found"].iloc[0],
+        "wrong_fix_run_count": str(int((runs["wrong_fixes"] > 0).sum())),
+    }
+
+
 def values() -> dict[str, str]:
-    return backtest_values() | agent_values()
+    return backtest_values() | agent_values() | explainer_values()
 
 
 def main() -> None:

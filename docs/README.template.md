@@ -1,16 +1,116 @@
 # wind-forecast-agent
 
-**A genuinely day-ahead forecast of Great Britain's metered wind generation, judged against NESO's own forecast, plus an LLM data-cleaning agent judged against faults with known answers.**
+**Can a computer predict how much electricity Britain's wind farms will make tomorrow, using only information it really had the day before? And can an AI assistant spot mistakes hidden in the data?**
 
-Over {{bt_months}} back-test months ({{bt_first}} to {{bt_last}}), a LightGBM model that sees only weather forecasts issued before noon the day before has a mean absolute error (MAE) of **{{mae_lgbm}} MW**. Its skill is **{{skill_neso}}** against NESO's day-ahead forecast as published and **{{skill_pers}}** against persistence. But against NESO with its constant over-forecast removed, the skill is **{{skill_neso_adj}}**: statistically level. Most of the edge over the published forecast is NESO's bias, not better forecasting. Brackets are 95% intervals from resampling whole days.
+This page has two parts. **[Explained simply](#explained-simply)** needs no background: everything is defined as it comes up, and there is a [glossary](#glossary) at the end of that part. **[Details](#details-for-traders-and-data-scientists)** is for traders, quants and data scientists. Every number on the page is filled in automatically from the project's result files (see the note at the bottom).
 
-The cleaning agent ({{agent_model}}, {{n_runs}} runs) found **{{core_found_runs}} of {{core_total}}** core faults and **{{held_found_runs}} of {{held_total}}** held-out faults per run. It made **{{wrong_fix_runs}}** wrong fixes per run, and raised **{{clean_agent_false}}** false alarms on a clean month.
+**In one paragraph:**
+- Our forecast misses by **{{mae_lgbm}} MW** an hour on average, about {{plain_miss_share}} of typical output.
+- That is **{{plain_pers_pct}} smaller** than the miss from simply copying the value from two days earlier, and **{{plain_neso_pct}} smaller** than the official forecast from NESO (the organisation that runs Britain's electricity grid).
+- But NESO's forecast is almost always too high by a similar amount. Once that habit is corrected, NESO's forecast is **as good as ours**.
+- The AI assistant found **{{core_found_runs}} of {{core_total}}** obvious planted mistakes and **{{held_found_runs}} of {{held_total}}** harder ones in each of its {{n_runs}} attempts. It missed one kind every time, and in {{wrong_fix_run_count}} of {{n_runs}} attempts suggested a "fix" that would have deleted good data.
+
+---
+
+## Explained simply
+
+### 1. The problem
+
+A big share of Britain's electricity comes from wind farms, and **how much they make depends on the weather**. Electricity for tomorrow is bought and sold today, so the people trading it need a good guess of tomorrow's wind power. A better guess means better prices and fewer surprises.
+
+Wind output is measured in **megawatts (MW)**: 1 MW is roughly enough for 1,000 homes at once, and 1 GW = 1,000 MW. Over the test period, Britain's metered wind farms produced **{{plain_mean_gw}} GW** on average, but it swings from almost nothing on a calm day to many times that in a storm. Our forecast's average miss is about {{plain_mae_gw}} GW.
+
+### 2. The rule: no peeking
+
+The easiest way to fool yourself with a forecast is to accidentally use information you would not have had at the time. Imagine "predicting" a football score after reading the newspaper. Here, the forecast for each day ("day D") is made at **12:00 the day before**, and it may only use information that existed by then:
+- the weather forecast that came out that morning;
+- wind power figures from at least 2 days earlier.
+
+An automatic test checks every input against this rule, and it fails if anything arrives too late.
+
+![Timeline: weather forecast at 08:00, our forecast made at 12:00 the day before, for the 24 hours of the next day](figures/timeline.png)
+
+### 3. How the forecast works
+
+The key ingredient is the **wind speed** forecast at 8 places around Britain where most wind farms are, 100 m above the ground where turbine blades turn. Faster wind means more power, but only up to a point. Around 13 m/s most turbines are already at full power, so extra wind adds little:
+
+![Power curve: output rises steeply with wind speed, then flattens above about 13 m/s](figures/power_curve.png)
+
+The forecasting method is **LightGBM**. It learns from thousands of past examples ("when the forecast said this wind, the farms made this much power") by building many small decision trees, each correcting the mistakes of the ones before. To test it fairly, it is only ever scored on months it has never seen. It is retrained each month on everything before that month, then scored on the month itself. This is called a **back-test**: {{bt_months}} months, from {{bt_first}} to {{bt_last}}.
+
+### 4. How we score it
+
+**Average miss (MAE).** For every hour we take the gap between the forecast and what really happened, ignore whether it was too high or too low, and average. Example: if we forecast 10,000 MW and 9,000 MW really happened, the miss is 1,000 MW. A smaller MAE is better.
+
+**Skill.** Skill compares our average miss with a simpler forecast's miss: skill = 1 − (our miss ÷ their miss). For example, a skill of 0.5 would mean our average miss is half of theirs. A skill of 0 means equally good, and a negative skill means theirs is better.
+
+Here is a **typical week**, {{week_start}} to {{week_end}}. It is the week whose error is the middle one of all {{full_weeks}} full test weeks, not a hand-picked good one. The black line is what really happened. That week:
+- our forecast (blue) missed by {{week_mae_lgbm}} MW on average;
+- NESO's (orange) missed by {{week_mae_neso}} MW;
+- NESO's with its bias corrected missed by {{week_mae_neso_adj}} MW, so it beat ours that week.
+
+Notice the orange line often sits above the black one:
+
+![A typical week: actual wind generation compared with our forecast and NESO's forecast](figures/example_week.png)
+
+### 5. The results in one picture
+
+![Bar chart of the average miss of each forecast, in MW](figures/mae_by_forecast.png)
+
+- **Copying the value from 2 days before** ("persistence") misses by {{mae_persistence}} MW. Ours misses by {{mae_lgbm}} MW, which is {{plain_pers_pct}} smaller. Weather changes fast, so old values are poor guides.
+- **NESO's published forecast** misses by {{mae_neso}} MW, so ours is {{plain_neso_pct}} better. But NESO's forecast is **biased**: it is too high on most days, a bit like a bathroom scale that always reads 1 kg heavy. That is probably because some wind farms are paid to switch off when there is too much power (called **curtailment**), and NESO's forecast doesn't subtract that.
+- **Correct NESO's bias** with a simple straight-line adjustment, and its miss drops to {{mae_neso_adj}} MW, about the same as ours. So, honestly: **our model matches the official forecast; it does not beat it.** Most of the apparent win came from NESO's habit of forecasting too high.
+- **With perfect knowledge of the weather**, our miss would drop to {{mae_obs}} MW. That is impossible in real life, but it shows how much error comes from the weather forecast itself.
+
+### 6. The AI data checker
+
+Real data has mistakes: missing hours, duplicated days, stuck meters, impossible values. We built an **AI agent** with a large language model (Claude, by Anthropic), the same kind of AI as a chatbot. Here, "agent" means it decides for itself which checks to run.
+
+It cannot change the data itself. It can only run seven simple checking tools and **suggest** fixes from a short safe list. Ordinary code then applies the fixes, so a confused AI cannot quietly damage the data.
+
+To test it, we **planted 12 mistakes with known answers** in one month of real data:
+- 10 obvious ones, such as a negative power value, a whole day typed in the wrong units, or a missing block of hours;
+- 2 "held-out" ones that look believable on their own, such as power halved for 6 hours.
+
+We ran it 3 times, because the AI does not give exactly the same answer every time. We compared it with a simple **rule checker** written by someone who knew the planted mistakes, so that comparison is not a fair contest.
+
+![Grid of the 12 planted mistakes: the agent caught all but one of the 10 obvious ones in every run](figures/agent_faults.png)
+
+- **What it did well:** it caught {{core_found_runs}} of the {{core_total}} obvious mistakes in every run, and the believable "copied block" mistake in {{copied_runs}} runs. It never invented a problem that wasn't there.
+- **What it got wrong:**
+  - It never noticed a weather station stuck at 0 m/s for a whole day. It checked that the values were "between 0 and 60", and 0 passes that test.
+  - In {{wrong_fix_run_count}} of {{n_runs}} runs it suggested deleting a duplicated day, which would have deleted the original day as well. Once, it even wrote that this might happen and suggested it anyway.
+- **On a month with no planted mistakes**, it raised {{clean_agent_flags}} alarms. On checking, {{clean_agent_real}} were real unusual events and {{clean_agent_false}} were **false alarms**, raised because the weather forecast, not the power data, was off.
+
+### Glossary
+
+| Term | Meaning |
+|---|---|
+| MW, GW | Megawatt, gigawatt: units of power. 1 GW = 1,000 MW |
+| Capacity | The most the wind farms could produce if every turbine ran flat out |
+| Capacity factor | Output ÷ capacity: how hard the fleet is working, from 0% to 100% |
+| Day-ahead | Forecasting tomorrow, using only what is known today |
+| Leakage | Accidentally using information from the future; makes a forecast look better than it really is |
+| Persistence | The simplest forecast: "same as 2 days ago" |
+| MAE | Mean absolute error: the average size of the miss, ignoring whether too high or too low |
+| Skill | 1 − (our miss ÷ another forecast's miss). Above 0 means we are better |
+| Bias | A forecast that is too high (or too low) on average, like a scale that always reads heavy |
+| Curtailment | Wind farms being told to turn down output, usually when there is too much power for the grid |
+| Back-test | Testing a forecast on past months it was not trained on, as if run in real time |
+| 95% interval | The range the true skill very likely lies in. We get it by re-running the scoring many times on randomly re-picked days |
+| NESO | National Energy System Operator, which runs Britain's electricity grid and publishes its own wind forecast |
+| LLM, agent | Large language model (the AI behind chatbots); an agent is one that chooses its own steps and tools |
+| False alarm | A warning about something that is actually fine |
+
+---
+
+# Details for traders and data scientists
+
+{{bt_months}}-month back-test ({{bt_first}} to {{bt_last}}). LightGBM, using only weather forecasts issued before noon the day before, has MAE **{{mae_lgbm}} MW**. Its skill is **{{skill_neso}}** vs NESO as published, **{{skill_pers}}** vs persistence, and **{{skill_neso_adj}}** vs bias-adjusted NESO (statistically level). Brackets are 95% intervals from resampling whole days. The cleaning agent ({{agent_model}}, {{n_runs}} runs) found **{{core_found_runs}} of {{core_total}}** core and **{{held_found_runs}} of {{held_total}}** held-out faults per run, with **{{wrong_fix_runs}}** wrong fixes per run and **{{clean_agent_false}}** clean-month false alarms.
 
 ![Monthly skill of LightGBM vs persistence, NESO and bias-adjusted NESO](figures/monthly_skill.png)
 
 *Skill = 1 − MAE_model ÷ MAE_reference. Above 0, LightGBM is better; below 0, the reference is better.*
-
----
 
 ## The set-up, briefly
 
@@ -186,12 +286,12 @@ make agent-faults agent-eval readme                 # rebuild the faulted month,
 
 `make agent-clean` and `make agent-runs` call the Claude API (`ANTHROPIC_API_KEY`), and the clean-month flags need a human label in `results/agent/clean_month_review.csv`. The committed logs let you re-score without calling the API.
 
-## Data credits
+## Data credits and licences
 
-- **NESO Data Portal:** Historic generation mix, and the day-ahead wind forecast archive. https://www.neso.energy/data-portal. Licence terms are on each dataset page.
-- **Elexon BMRS:** `WINDFOR` (NESO's wind generation forecast). https://bmrs.elexon.co.uk. Licence terms are on the Elexon site.
-- **Open-Meteo:** ECMWF IFS single model runs and the historical weather archive, CC BY 4.0. https://open-meteo.com. ECMWF forecast data via Open-Meteo.
-- **Capacity:** the `Capacity` field of NESO's day-ahead wind forecast archive, lagged 7 days.
+- **NESO Data Portal:** *Historic generation mix* and the *Day-ahead wind forecast* archive, used under the [NESO Open Data Licence v1.0](https://www.neso.energy/data-portal/neso-open-licence). Supported by National Energy SO Open Data.
+- **Elexon BMRS:** `WINDFOR` (NESO's wind generation forecast), used under the [Licence to use BMRS open data](https://www.elexon.co.uk/bsc/data/balancing-mechanism-reporting-agent/copyright-licence-bmrs-data/). Contains BMRS data © Elexon Limited copyright and database right 2026. This project is not endorsed by Elexon.
+- **Open-Meteo:** [Weather data by Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): ECMWF IFS single model runs and the historical weather archive. Changes made: hourly values at 8 points averaged and transformed into model features.
+- **Capacity:** the `Capacity` field of NESO's day-ahead wind forecast archive (NESO licence above), lagged 7 days.
 
 ---
 
