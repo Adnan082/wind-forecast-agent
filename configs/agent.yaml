@@ -12,3 +12,6 @@ runs: 3
 evaluation_month: "2026-01"  # chosen by the owner 2026-12-08, before any agent output on it
 allowed_fix_methods: [drop, interpolate_linear, flag_only]
 interpolate_max_gap_hours: 3
+# Claude Haiku 5.5 list price for prompts up to 100K tokens (USD per million tokens, 2026-12-08);
+# used only to report what the evaluation cost.
+price_usd_per_mtok: {input: 0.10, output: 0.50}

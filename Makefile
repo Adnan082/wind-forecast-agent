@@ -1,7 +1,7 @@
 # Run from an activated virtual environment, or override: make test PYTHON=.venv/Scripts/python.exe
 PYTHON ?= python
 
-.PHONY: help install data eda features tune backtest agent-clean agent-faults agent-runs agent-eval figures test lint format
+.PHONY: help install data eda features tune backtest agent-clean agent-faults agent-runs agent-eval figures readme test lint format
 
 help:
 	@echo "Targets: install data eda features tune backtest agent-eval figures test lint format"
@@ -45,6 +45,10 @@ agent-eval:
 
 figures:
 	$(PYTHON) -m windfc.plots
+
+# README numbers and tables come only from results/ (CLAUDE.md §3.6).
+readme:
+	$(PYTHON) -m windfc.report
 
 test:
 	$(PYTHON) -m pytest -q
